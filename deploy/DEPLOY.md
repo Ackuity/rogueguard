@@ -14,18 +14,24 @@ chart runs it for you on `helm uninstall`).
 ## Helm chart (recommended)
 
 ```bash
-# 1. Install, pointing at the agent's Deployment. Nothing is blocked yet (observe mode).
+# 1. Install on the agent's Deployment with the names it may reach. Every layer blocks from this run.
 helm install rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard \
   -n ackuity-system --create-namespace \
-  --set 'discovery.deployments={<namespace>/<deployment>}'
+  --set 'discovery.deployments={<namespace>/<deployment>}' \
+  --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
 
-# 2. Watch what it would block, and which names the agent needs.
+# 2. Follow the decisions: one JSON line per refused or allowed action.
 kubectl -n ackuity-system logs -l app.kubernetes.io/component=events -f --prefix
 
-# 3. Enforce: every layer blocks, the agent reaches only these names.
-helm upgrade rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard -n ackuity-system \
-  --reuse-values --set discovery.flags=7 --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
+# 3. Prove it from inside one of its pods: every testable action reads BLOCKED.
+curl -fsSL https://pull.ackuity.ai/c/readme/trigger-blocks.sh | bash -s -- -n <namespace> <pod>
 ```
+
+To profile a real agent before refusing anything, add `--set discovery.flags=0`
+to the first command (every layer logs what it would block, nothing is refused)
+and enforce later with `helm upgrade … --reuse-values --set discovery.flags=7`.
+Step 3 is [`deploy/trigger-blocks.sh`](trigger-blocks.sh), plain bash; read it
+before piping it.
 
 The chart finds the cluster DNS Service (`kube-system/kube-dns`, then
 `coredns`) at install and upgrade time and passes its ClusterIP as `--dns`;
@@ -44,7 +50,7 @@ for the resident sensor.
 The chart ([`charts/rogueguard`](../charts/rogueguard/README.md)) exposes
 every argument as a value: `discovery.*` are the `rogueguard-k8s` flags,
 `loader.*` the `rogueguard serve` options, shared by both modes. The defaults
-observe (`discovery.flags=0`);
+enforce every layer (`discovery.flags=7`; `0` observes);
 [`examples/values-openai.yaml`](../examples/values-openai.yaml) is a worked
 allowlist for an agent that talks to OpenAI, GitHub and PyPI.
 
@@ -80,7 +86,7 @@ Edit the `args` before applying:
 | `--deployments`, `--statefulsets` | `discovery.deployments`, `discovery.statefulSets` | none | comma-separated `<namespace>/<name>`; their pods are confined too, matched by the workload's own pod selector so a replaced pod stays covered. The ClusterRole grants `get` on them. An empty `--label-selector` then confines only these |
 | `--skip-containers` | `discovery.skipContainers` | none | containers of those pods that are left out of the confinement, for example a helper container that needs its own egress; registered once the container runs, so it is confined like the rest for the seconds in between (in job mode: a helper that restarts after the Jobs ran stays confined until the next run) |
 | `--require-container` | `discovery.requireContainer` | none | when set, pods without a container of this name are skipped and logged |
-| `--flags` | `discovery.flags` | `0` (observe) | per-container enforcement bits: 1 actions, 2 syscalls, 4 network; `7` enforces all |
+| `--flags` | `discovery.flags` | `7` (enforce all) | per-container enforcement bits: 1 actions, 2 syscalls, 4 network; `0` observes |
 | after `--` | `loader.*` | `--mode block` | `rogueguard serve` load options; uncomment `--dns <cluster DNS IP>` (`kubectl -n kube-system get svc kube-dns`) so answers from the cluster resolver are learned, add one `--allow-fqdn <name>` per domain the agents may reach (`*.suffix` for subdomains), and `--allow proto,cidr,port` for destinations without a DNS name |
 
 ```bash
@@ -502,7 +508,7 @@ Deploy the sensor scoped to it (`kubectl run` labels the pod `run=agent`):
 ```bash
 # with the chart (image from the registry):
 helm install rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard -n ackuity-system --create-namespace \
-  --set discovery.labelSelector=run=agent --set discovery.flags=7 \
+  --set discovery.labelSelector=run=agent \
   --set 'loader.allowFqdns={api.github.com}'
 # or with the AKS script (builds the image too):
 EXISTING=1 RG=<rg> AKS=<cluster> ACR=<registry> \
