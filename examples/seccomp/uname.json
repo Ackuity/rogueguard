@@ -1,0 +1,13 @@
+{
+  "_comment": "Optional OCI seccomp profile that DENIES the uname(2) syscall for the agent container. uname has no LSM hook, so blocking the raw syscall (not just the /bin/uname tool) requires seccomp. Attach via Kubernetes securityContext.seccompProfile (type: Localhost, localhostProfile: <this file>) or `docker run --security-opt seccomp=examples/seccomp/uname.json`. WARNING: some runtimes and libc paths call uname() legitimately; run in observe/audit first. Use SCMP_ACT_ERRNO to fail the call with EPERM, or SCMP_ACT_LOG to audit without blocking.",
+  "defaultAction": "SCMP_ACT_ALLOW",
+  "architectures": ["SCMP_ARCH_X86_64", "SCMP_ARCH_AARCH64"],
+  "syscalls": [
+    {
+      "names": ["uname"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "comment": "errno 1 = EPERM"
+    }
+  ]
+}

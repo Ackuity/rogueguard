@@ -1,0 +1,91 @@
+{{- $mode := include "rogueguard.installMode" . -}}
+{{- $nodes := include "rogueguard.nodes" . | fromJsonArray -}}
+{{- if eq $mode "job" }}
+rogueguard {{ .Values.image.tag | default .Chart.AppVersion }} installed in job mode
+({{ .Release.Namespace }}/{{ include "rogueguard.fullname" . }}).
+{{- if $nodes }}
+
+One Job ran per node ({{ len $nodes }}): it confined every container of the pods {{ include "rogueguard.selection" . }} on that node, pinned the programs and exited.
+Enforcement is in the kernel now; nothing privileged keeps running.
+
+What each node did:
+
+  kubectl -n {{ .Release.Namespace }} logs -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=install --prefix
+
+Expect "rogueguard ... ready" then "confined <ns>/<pod> cgid=... flags={{ .Values.discovery.flags }}"
+per pod and "confined N pods on <node>".
+{{- else }}
+
+WARNING: no node was found, so no install Job was rendered and nothing is
+confined. The chart lists nodes at install time through the API; `helm
+template`, GitOps renderers and installers that may not list nodes have to
+name them:
+  --set 'job.nodes={node-1,node-2}'
+{{- end }}
+{{- if .Values.events.enabled }}
+
+Decisions (JSON lines, one reader pod per node, CAP_BPF only):
+
+  kubectl -n {{ .Release.Namespace }} logs -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=events -f --prefix
+
+A {"action":"dns","reason":"learn",...} line means an allowed name resolved and its
+IP is now reachable. Events carry the cgroup id (cgid), not the pod name.
+{{- else }}
+
+events.enabled is false: nothing prints decisions. Enforcement works without it.
+{{- end }}
+
+Job mode is static: a pod created after the Jobs ran is NOT confined until you
+re-run them (a container restarting inside a confined pod stays confined), and
+a policy change needs a re-run too:
+
+  helm upgrade {{ .Release.Name }} <chart> -n {{ .Release.Namespace }} --reuse-values
+
+(each run installs a new generation attach-first: no enforcement gap). New or
+rebooted nodes need the same. For pods that come and go, or live policy
+changes, use --set installMode=daemonset.
+{{- if .Values.job.uninstallOnDelete }}
+
+`helm uninstall` runs `rogueguard uninstall` on every node first, which
+removes the enforcement.
+{{- else }}
+
+job.uninstallOnDelete is false: `helm uninstall` leaves the enforcement in
+place. Run `rogueguard uninstall` on each node to remove it.
+{{- end }}
+{{- else }}
+rogueguard {{ .Values.image.tag | default .Chart.AppVersion }} is rolling out as DaemonSet
+{{ .Release.Namespace }}/{{ include "rogueguard.fullname" . }}.
+
+Watch it come up:
+
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }} -o wide
+  kubectl -n {{ .Release.Namespace }} logs -l app.kubernetes.io/instance={{ .Release.Name }} -f --prefix
+
+Per node expect a {"type":"ready",...,"bpfLsm":true,...} line, then
+"confined <ns>/<pod> cgid=... flags={{ .Values.discovery.flags }}" for every pod
+{{ include "rogueguard.selection" . }}, then JSON events. A
+{"action":"dns","reason":"learn",...} event means an allowed name resolved and
+its IP is now reachable.
+
+Pins outlive the pod: `helm uninstall` removes the DaemonSet but not the
+enforcement. Run `rogueguard uninstall` on each node first (deploy/DEPLOY.md).
+{{- end }}
+{{- if eq (int .Values.discovery.flags) 0 }}
+
+discovery.flags is 0: every layer observes and logs "blocked":false events,
+which are exactly what enforce mode would deny. Read the "connect" events with
+reason "not-allowlisted", add the names the agents need to loader.allowFqdns
+(or "proto,cidr,port" entries to loader.allow), then raise flags (7 enforces all).
+{{- end }}
+{{- if not .Values.loader.dns }}
+
+loader.dns is unset: no DNS answer can be learned and, in enforce mode, DNS
+itself is denied. Set it to the kube-dns ClusterIP:
+  kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}'
+{{- end }}
+{{- if not .Values.loader.allowFqdns }}
+
+loader.allowFqdns is empty: only loader.allow entries are reachable in enforce
+mode. Add the domains your agents use, e.g. --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'.
+{{- end }}

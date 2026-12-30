@@ -1,0 +1,34 @@
+Rogue Guard
+Copyright 2026 Ackuity
+
+This product includes software developed at Ackuity (https://ackuity.ai).
+
+Licensing
+---------
+The userspace loader (src/rogueguard.c, src/vmlinux_compat.h), the Go packages
+and driver (cmd/, pkg/), the build files, the deployment manifests and the
+documentation are licensed under the GNU General Public License, version 2 or
+(at your option) any later version (SPDX GPL-2.0-or-later; LICENSE,
+LICENSES/GPL-2.0-or-later.txt).
+
+The eBPF program src/rogueguard.bpf.c is dual-licensed GPL-2.0-only OR MIT
+(LICENSES/GPL-2.0-only.txt, LICENSES/MIT.txt). The Linux kernel requires a
+GPL-compatible license to load LSM and tracing programs; MIT is offered so the
+source stays reusable under permissive terms. See LICENSING.md.
+
+Trademarks
+----------
+"Ackuity" and the Ackuity logo (docs/assets/ackuity-lockup.svg,
+docs/assets/ackuity-lockup-white.svg, docs/assets/icon.svg) are trademarks of
+Ackuity. They are not licensed under the GPL or any other license here; use them only to
+refer to this project or to Ackuity, not to suggest endorsement of a derived
+work.
+
+Third-party components
+----------------------
+- libbpf (https://github.com/libbpf/libbpf): LGPL-2.1-only OR BSD-2-Clause.
+  The loader links it dynamically (libbpf1 in the container image).
+- The container image is based on Ubuntu 24.04. Package licenses are in
+  /usr/share/doc/*/copyright inside the image.
+- Go module dependencies are listed in go.mod and go.sum and carry their own
+  licenses (Apache-2.0, BSD-3-Clause, MIT); see each module's LICENSE file.

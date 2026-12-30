@@ -1,0 +1,15 @@
+# Namespace and service account shared by the loader Jobs and the events
+# reader. TEMPLATE: examples/aks-one-shot/deploy-aks.sh adds the image pull secret, if any.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ackuity-system
+  labels:
+    # the loader Jobs need capabilities, host mounts and unconfined AppArmor;
+    # Pod Security Admission rejects that below "privileged"
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: rogueguard, namespace: ackuity-system }
+# __PULL_SECRETS__

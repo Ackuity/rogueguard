@@ -1,0 +1,7 @@
+# Last matching pattern wins. "Require review from Code Owners" on main makes
+# these rules gate merges.
+
+*                     @vk-ackuity
+/.github/workflows/   @vk-ackuity
+/.github/CODEOWNERS   @vk-ackuity
+/src/                 @vk-ackuity

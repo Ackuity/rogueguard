@@ -1,0 +1,54 @@
+name: Bug report
+description: Something behaves differently from what the docs say
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks. For a bypass or any other security problem, do **not** file an issue: use private vulnerability reporting (see SECURITY.md). For questions, use Discussions.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you saw. Include the relevant event or log lines.
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How are you running Rogue Guard?
+      options:
+        - Helm chart, job mode (the default)
+        - Helm chart, daemonset mode
+        - Raw DaemonSet manifest (deploy/kubernetes/daemonset.yaml)
+        - AKS script (examples/aks-one-shot) or rogueguard install by hand
+        - rogueguard run, locally
+        - Go packages (pkg/serve, pkg/discovery) in my own driver
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Rogue Guard version
+      description: Output of `rogueguard version`, the image tag, or the chart version
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Node environment
+      description: Paste the output of the commands below from the node (or `kubectl debug node/<node>`).
+      value: |
+        uname -r:
+        cat /sys/kernel/security/lsm:
+        ls /sys/kernel/btf/vmlinux:
+        container runtime and cgroup driver (containerd/systemd, CRI-O, ...):
+        Kubernetes distribution and version:
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: How the sensor was started
+      description: Helm values, DaemonSet args or the `rogueguard` command line (remove anything sensitive)
+      render: yaml

@@ -1,0 +1,46 @@
+# One-shot loader Job for ONE node: runs `rogueguard install|uninstall|status`
+# and exits. Install pins every program, link and map under
+# /sys/fs/bpf/rogueguard, so enforcement stays in the kernel after the Job
+# finishes; no privileged process keeps running. TEMPLATE: deploy/deploy-aks.sh
+# fills in the job name, node, action, image and loader arguments.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: JOB_NAME
+  namespace: ackuity-system
+  labels: { app: rogueguard-loader, ackuity.io/action: ACTION_LABEL }
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: { app: rogueguard-loader, ackuity.io/action: ACTION_LABEL }
+    spec:
+      serviceAccountName: rogueguard
+      automountServiceAccountToken: false
+      nodeName: NODE_NAME                 # pinned objects are per node
+      restartPolicy: Never
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: loader
+          image: IMAGE_PLACEHOLDER
+          args:
+            # __SENSOR_ARGS__
+          securityContext:
+            # default containerd AppArmor profile denies /sys/kernel/security/**,
+            # which hides the LSM list from the loader
+            appArmorProfile: { type: Unconfined }
+            capabilities:
+              # NET_ADMIN: required to attach cgroup_skb (packet) programs
+              add: ["BPF", "PERFMON", "SYS_ADMIN", "SYS_RESOURCE", "NET_ADMIN"]
+          volumeMounts:
+            - { name: sys,     mountPath: /sys,             readOnly: true }
+            - { name: bpffs,   mountPath: /sys/fs/bpf }      # pins live on the host
+            - { name: debugfs, mountPath: /sys/kernel/debug }
+            - { name: btf,     mountPath: /sys/kernel/btf,  readOnly: true }
+      volumes:
+        - { name: sys,     hostPath: { path: /sys } }
+        - { name: bpffs,   hostPath: { path: /sys/fs/bpf, type: Directory } }
+        - { name: debugfs, hostPath: { path: /sys/kernel/debug } }
+        - { name: btf,     hostPath: { path: /sys/kernel/btf } }

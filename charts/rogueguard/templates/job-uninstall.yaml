@@ -1,0 +1,59 @@
+{{- if and (eq (include "rogueguard.installMode" .) "job") .Values.job.uninstallOnDelete }}
+{{- $root := . }}
+{{- range $node := (include "rogueguard.nodes" . | fromJsonArray) }}
+---
+# Runs `rogueguard uninstall` on the node when the release is deleted, so
+# `helm uninstall` removes the enforcement and not only the objects.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-uninstall-%s" (include "rogueguard.fullname" $root) $node | trunc 63 | trimSuffix "-" }}
+  namespace: {{ $root.Release.Namespace }}
+  labels:
+    {{- include "rogueguard.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: uninstall
+  annotations:
+    helm.sh/hook: pre-delete
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: {{ $root.Values.job.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "rogueguard.selectorLabels" $root | nindent 8 }}
+        app.kubernetes.io/component: uninstall
+        {{- with $root.Values.job.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with $root.Values.job.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "rogueguard.serviceAccountName" $root }}
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      hostPID: false
+      nodeName: {{ $node }}
+      {{- with $root.Values.job.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: uninstall
+          image: "{{ $root.Values.image.repository }}:{{ $root.Values.image.tag | default $root.Chart.AppVersion }}"
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          command: ["/usr/local/bin/rogueguard"]
+          args: ["uninstall"]
+          securityContext:
+            {{- include "rogueguard.loaderSecurityContext" $root | nindent 12 }}
+          resources:
+            {{- toYaml $root.Values.job.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "rogueguard.loaderVolumeMounts" $root | nindent 12 }}
+      volumes:
+        {{- include "rogueguard.loaderVolumes" $root | nindent 8 }}
+{{- end }}
+{{- end }}

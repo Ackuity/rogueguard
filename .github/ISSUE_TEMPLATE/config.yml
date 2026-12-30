@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Ackuity/rogueguard/discussions
+    about: How-to questions, deployment advice and ideas that are not yet a feature request.
+  - name: Documentation
+    url: https://github.com/Ackuity/rogueguard/tree/main/docs
+    about: Features, architecture, the serve protocol, threat model, compatibility, build.
+  - name: Report a security vulnerability
+    url: https://github.com/Ackuity/rogueguard/security/advisories/new
+    about: Please use private vulnerability reporting, not a public issue. See SECURITY.md.

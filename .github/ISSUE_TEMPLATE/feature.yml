@@ -1,0 +1,25 @@
+name: Feature request
+description: A new hook, option, platform or integration
+labels: [enhancement, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Not sure yet whether it is a feature, or want to talk it through first? Start a Discussion instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What an agent can do today that it should not, or what an operator cannot do today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The hook, flag or behaviour you have in mind, and which layer it belongs to (action hooks, syscall denylist, network policy, loader, Kubernetes driver, Helm chart).
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: For example a seccomp profile, a NetworkPolicy, or an egress proxy.
