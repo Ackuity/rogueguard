@@ -28,10 +28,13 @@ image:
 imagePullSecrets: []
 
 namespace:
-  # Render a Namespace with the Pod Security "privileged" label. Set false when
-  # the namespace already exists (then label it yourself, or the sensor pod is
-  # rejected). Install with `-n <ns>`; the chart uses the release namespace.
-  create: true
+  # Render a Namespace object for the release namespace with the Pod Security
+  # "privileged" label. Only for `helm template` output applied with kubectl:
+  # `helm install` needs the namespace before it writes the release (use
+  # --create-namespace), and an object for a namespace that already exists
+  # fails the install. On a cluster that enforces a restrictive Pod Security
+  # default, label the namespace yourself or the sensor pod is rejected.
+  create: false
   podSecurityEnforce: privileged
 
 rbac:
@@ -75,8 +78,10 @@ loader:
   # and the ceiling are on.
   mode: block
   # Cluster DNS service IP: the resolver whose answers are learned and the only
-  # one the agents may query. Required for any name to be reachable:
-  #   kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}'
+  # one the agents may query. Empty: the ClusterIP of kube-system/kube-dns (or
+  # coredns), looked up at install and upgrade. Set it where `helm template` or
+  # a GitOps renderer installs, or when the agents resolve through another
+  # address (NodeLocal DNS, a CoreDNS pod IP).
   dns: ""
   # Domains the agents may resolve and reach: exact names or "*.suffix"
   # wildcards (subdomains only). Every IP the resolver returns for them is

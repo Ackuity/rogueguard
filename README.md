@@ -86,53 +86,63 @@ or a raw socket all look the same.
 
 Nodes need Linux x86_64, kernel 5.17 or newer, BTF (`ls /sys/kernel/btf/vmlinux`) and, for the action hooks to
 block rather than observe, `bpf` in `/sys/kernel/security/lsm`. Agents must
-resolve names through the cluster DNS service, whose IP you pass as
-`loader.dns`.
+resolve names through the cluster DNS Service, which the chart finds at
+install time.
 
 ```bash
+# 1. Install, pointing at the agent's Deployment. Nothing is blocked yet (observe mode).
 helm install rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard \
-  --set image.repository=pull.ackuity.ai/c/readme/ackuity/rogueguard \
   -n ackuity-system --create-namespace \
-  --set loader.dns=$(kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}') \
-  --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
+  --set 'discovery.deployments={<namespace>/<deployment>}'
 
-kubectl -n ackuity-system logs -l app.kubernetes.io/name=rogueguard -f --prefix
+# 2. Watch what it would block, and which names the agent needs.
+kubectl -n ackuity-system logs -l app.kubernetes.io/component=events -f --prefix
+
+# 3. Enforce: every layer blocks, the agent reaches only these names.
+helm upgrade rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard -n ackuity-system \
+  --reuse-values --set discovery.flags=7 --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
 ```
 
-What each part of the command does (the chart README has [every value](charts/rogueguard/README.md#values)):
+What each part of the first command does (the chart README has [every value](charts/rogueguard/README.md#values)):
 
 | Argument | Meaning | Default |
 |---|---|---|
 | `helm install rogueguard` | Release name; the Jobs, reader pods and RBAC are named after it. | you choose |
 | `oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard` | The chart, pulled through `pull.ackuity.ai`, Ackuity's download-counting redirect in front of GitHub Container Registry (see [Telemetry](#telemetry)). Without `--version` Helm installs the newest chart, which pins the matching image; add `--version <chart version>` only to pin one. | latest chart |
-| `--set image.repository=pull.ackuity.ai/c/readme/ackuity/rogueguard` | The sensor image through the same redirect, with the same `c/readme` marker. | `pull.ackuity.ai/ackuity/rogueguard`: the same image, unmarked |
-| `-n ackuity-system` | Namespace where the sensor itself runs. Not where the agents run: that is `discovery.namespace`. | current kubectl namespace |
-| `--create-namespace` | Creates that namespace if it is missing. The chart also labels it Pod Security `privileged`, which the sensor needs. | |
-| `--set loader.dns=<ip>` | ClusterIP of the cluster DNS Service. The sensor learns the IPs behind the allowed names from its answers, so names cannot be allowed without it. | `""` |
-| `--set 'loader.allowFqdns={a,b}'` | Names the agents may resolve and reach: exact (`api.openai.com`) or subdomains (`*.githubusercontent.com`). | `[]`: no destination reachable by name once enforced |
+| `-n ackuity-system` | Namespace where the sensor itself runs. Not where the agents run: those are named by `discovery.deployments`. | current kubectl namespace |
+| `--create-namespace` | Creates that namespace if it is missing. On a cluster that enforces a restrictive Pod Security default, label it `pod-security.kubernetes.io/enforce=privileged`; the sensor pod needs it. | |
+| `--set 'discovery.deployments={<ns>/<name>,...}'` | Confine the pods of these Deployments, matched by each Deployment's own pod selector, so restarts and rollouts stay covered. `discovery.statefulSets` does the same for StatefulSets. | `[]` |
+
+Step 2 shows every decision as JSON lines. In observe mode a `connect` event with
+reason `not-allowlisted` is a destination enforcement would deny: the names
+behind them are the allowlist you pass in step 3. Without `loader.allowFqdns`,
+nothing is reachable by name once enforced.
 
 Values you will most often add, each as another `--set`:
 
 | Value | Meaning | Default |
 |---|---|---|
-| `discovery.labelSelector=<selector>` | Which pods to confine. Label your agent pods (in a Deployment, the pod template) to match. | `rogueguard/confine=true` |
-| `discovery.namespace=<ns>` | Confine labelled pods in this namespace only. | `""`: every namespace |
-| `'discovery.deployments={<ns>/<name>,...}'` | Also confine the pods of these Deployments, matched by each Deployment's own pod selector, so restarts and rollouts stay covered. `discovery.statefulSets` does the same for StatefulSets. Set `discovery.labelSelector=""` to confine only these. | `[]` |
 | `discovery.flags=7` | Per-pod enforcement bits: `1` action hooks (file, exec, personality), `2` syscall denylist, `4` network. `7` enforces all three. | `0`: observe, every layer logs what it would block |
+| `'loader.allowFqdns={a,b}'` | Names the agents may resolve and reach: exact (`api.openai.com`) or subdomains (`*.githubusercontent.com`). | `[]`: no destination reachable by name once enforced |
+| `discovery.labelSelector=<selector>` | Also confine pods carrying this label (in a Deployment, label the pod template). Set it to `""` to confine only the named workloads. | `rogueguard/confine=true` |
+| `discovery.namespace=<ns>` | Confine labelled pods in this namespace only. | `""`: every namespace |
+| `loader.dns=<ip>` | ClusterIP of the resolver whose answers the sensor learns. Set it when agents use another resolver (NodeLocal DNS) or when rendering without a cluster. | found at install: `kube-system/kube-dns`, then `coredns` |
 | `loader.mode=block\|observe\|auto` | Global ceiling: a layer blocks only when its flag and the ceiling are on. | `block` |
 | `'loader.allow={tcp,10.0.0.0/16,5432}'` | Static `proto,cidr,port` rules for destinations without a DNS name, such as a database ClusterIP. | `[]` |
+| `image.repository=pull.ackuity.ai/c/readme/ackuity/rogueguard` | The sensor image through the same redirect as the chart, with the same `c/readme` marker. | `pull.ackuity.ai/ackuity/rogueguard`: the same image, unmarked |
 | `installMode=daemonset` | A resident sensor pod per node instead of one short Job per node; new pods are confined as they appear. | `job` |
 | `'job.nodes={node-1,node-2}'` | Nodes to install on. Required with `helm template` and GitOps renderers, which cannot list nodes. | every Linux amd64 node, looked up at install |
 | `events.enabled=false` | Turns off the `CAP_BPF`-only reader pod per node that prints every decision as JSON lines. | `true` |
 | `-f examples/values-openai.yaml` | A values file instead of many `--set` flags; this one is a worked allowlist for OpenAI, GitHub and PyPI. | |
 
 The install runs one short Job per node and returns when they have finished.
-Each Job confines every container of the pods labelled
-`rogueguard/confine=true` on its node (in every namespace, or one with
-`--set discovery.namespace=<ns>`), pins the programs in the kernel and
-exits: its log shows a `ready` line and `confined <ns>/<pod>` per pod (every
-container under the pod is covered). Nothing privileged keeps running; a `CAP_BPF`-only reader pod per
-node prints the decisions as JSON lines (the `logs` command above shows both).
+Each Job confines every container of the selected pods on its node (the
+Deployment's pods, plus any labelled `rogueguard/confine=true`), pins the
+programs in the kernel and exits: its log
+(`-l app.kubernetes.io/component=install`) shows a `ready` line and
+`confined <ns>/<pod>` per pod (every container under the pod is covered).
+Nothing privileged keeps running; a `CAP_BPF`-only reader pod per node prints
+the decisions as JSON lines (step 2).
 The chart defaults to observe mode (`discovery.flags=0`); the
 [chart README](charts/rogueguard/README.md) lists every value, and
 [`examples/values-openai.yaml`](examples/values-openai.yaml) is a worked

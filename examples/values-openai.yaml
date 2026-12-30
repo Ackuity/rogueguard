@@ -5,9 +5,7 @@
 # raw.githubusercontent.com, not githubusercontent.com itself.
 #
 #   helm install rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard \
-#     --set image.repository=pull.ackuity.ai/c/readme/ackuity/rogueguard \
-#     -n ackuity-system --create-namespace -f examples/values-openai.yaml \
-#     --set loader.dns=$(kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}')
+#     -n ackuity-system --create-namespace -f examples/values-openai.yaml
 #
 # installMode is left at its default (job: a short Job per node confines the
 # labelled pods and exits); add `installMode: daemonset` for a resident sensor.

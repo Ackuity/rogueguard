@@ -14,12 +14,23 @@ chart runs it for you on `helm uninstall`).
 ## Helm chart (recommended)
 
 ```bash
+# 1. Install, pointing at the agent's Deployment. Nothing is blocked yet (observe mode).
 helm install rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard \
-  --set image.repository=pull.ackuity.ai/c/readme/ackuity/rogueguard \
   -n ackuity-system --create-namespace \
-  --set loader.dns=$(kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}') \
-  --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
+  --set 'discovery.deployments={<namespace>/<deployment>}'
+
+# 2. Watch what it would block, and which names the agent needs.
+kubectl -n ackuity-system logs -l app.kubernetes.io/component=events -f --prefix
+
+# 3. Enforce: every layer blocks, the agent reaches only these names.
+helm upgrade rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard -n ackuity-system \
+  --reuse-values --set discovery.flags=7 --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
 ```
+
+The chart finds the cluster DNS Service (`kube-system/kube-dns`, then
+`coredns`) at install and upgrade time and passes its ClusterIP as `--dns`;
+`loader.dns` overrides it for renderers without a cluster or agents on another
+resolver.
 
 By default this runs one Job per node and returns when they have finished;
 `kubectl -n ackuity-system logs -l app.kubernetes.io/component=install --prefix`
@@ -491,9 +502,7 @@ Deploy the sensor scoped to it (`kubectl run` labels the pod `run=agent`):
 ```bash
 # with the chart (image from the registry):
 helm install rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard -n ackuity-system --create-namespace \
-  --set image.repository=pull.ackuity.ai/c/readme/ackuity/rogueguard \
   --set discovery.labelSelector=run=agent --set discovery.flags=7 \
-  --set loader.dns=$(kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}') \
   --set 'loader.allowFqdns={api.github.com}'
 # or with the AKS script (builds the image too):
 EXISTING=1 RG=<rg> AKS=<cluster> ACR=<registry> \
