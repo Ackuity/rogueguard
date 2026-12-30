@@ -18,7 +18,8 @@
 # descriptors) or that change nothing. Denied tools are stand-ins: symlinks to
 # /bin/true with the denied name.
 #
-# Needs perl in the agent container (Debian and Ubuntu images have it).
+# Needs perl in the agent container (Debian and Ubuntu images have it), and
+# kubectl, bash and awk (GNU or BSD) on the machine that runs it.
 #
 # Result per test:
 #   BLOCKED      refused, and the sensor logged the block
@@ -395,9 +396,11 @@ normalize() {
         extra = " dst=" daddr ":" field("dport") "/" field("proto") " reason=" reason
       } else if (action == "syscall") extra = " syscall=" reason
       else if (action == "cap") extra = " cap=" reason
+      # BSD awk rejects a bare comparison inside a printf argument list
+      verdict = (blocked == "true") ? "BLOCK" : "observe/would"
+      tag = (name != "") ? "name=" : ""
       printf "%s  %-14s  %-11s  pid=%s comm=%-15s cgid=%s %s%s%s\n", "-", action,
-             blocked == "true" ? "BLOCK" : "observe/would", field("pid"), comm,
-             field("cgid"), name != "" ? "name=" : "", name, extra
+             verdict, field("pid"), comm, field("cgid"), tag, name, extra
     }'
 }
 : > "$OUT/log"
@@ -408,6 +411,7 @@ if [ -n "$READER" ]; then
     sleep 2
     kubectl -n "$SENSOR_NS" logs "$READER" --tail=-1 \
       --since=$(( $(date +%s) - START + 60 ))s 2>/dev/null | normalize > "$OUT/log"
+    [ "${PIPESTATUS[1]}" = 0 ] || die "could not parse the events log: awk failed on this machine (GNU and BSD awk are supported)"
     now=$(grep -c "comm=$RUN" "$OUT/log")
     [ "$now" = "$last" ] && break
     last=$now

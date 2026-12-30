@@ -7,6 +7,12 @@ change the command line and the `serve` protocol; such changes are listed here.
 
 ## [Unreleased]
 
+### Fixed
+- `deploy/trigger-blocks.sh` runs on macOS and the BSDs: the event-log parser no
+  longer uses a comparison inside a `printf` argument list, which their awk
+  rejects, and a parser failure now stops the run with an error instead of
+  being shown as 142 `NO EVENT` results.
+
 ## [0.1.0] — 2026-12-30
 
 First public release. Rogue Guard was developed privately under a working
