@@ -7,20 +7,6 @@ change the command line and the `serve` protocol; such changes are listed here.
 
 ## [Unreleased]
 
-### Changed
-- Chart: the cluster DNS is found at install and upgrade time (the ClusterIP
-  of `kube-system/kube-dns`, then `coredns`); `loader.dns` is now an override
-  for renderers without a cluster or agents on another resolver.
-- Chart: `namespace.create` defaults to `false`. Helm creates the release
-  namespace with `--create-namespace` and refused the chart's own Namespace
-  object as an existing resource; the object stays for `helm template`
-  output. NOTES warns when the namespace enforces a Pod Security level other
-  than `privileged`.
-- One documented install: point the chart at the agent's Deployment in
-  observe mode, watch the events, then enforce with `discovery.flags=7` and
-  `loader.allowFqdns`. The image repository, DNS and allowlist lines are gone
-  from the first command.
-
 ## [0.1.0] — 2026-12-30
 
 First public release. Rogue Guard was developed privately under a working
@@ -64,7 +50,11 @@ here.
   `installMode: daemonset` (resident sensor); values for discovery, allowlist,
   denylist, flags and mode. `image.tag` is empty and follows the chart
   `appVersion`, so `helm upgrade --reuse-values` moves to the new image. The
-  raw manifest `deploy/kubernetes/daemonset.yaml` renders the same objects.
+  cluster DNS is looked up at install and upgrade time (`kube-system/kube-dns`,
+  then `coredns`); `loader.dns` overrides it. `namespace.create` is `false`:
+  Helm creates the release namespace with `--create-namespace`, and the
+  Namespace object is for `helm template` output. The raw manifest
+  `deploy/kubernetes/daemonset.yaml` renders the same objects.
 - `examples/aks-one-shot/`: a one-shot AKS script and templates;
   `examples/values-openai.yaml`: a worked allowlist for an agent that uses
   OpenAI, GitHub and PyPI; `examples/seccomp/uname.json`.
