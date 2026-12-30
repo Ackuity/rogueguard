@@ -78,11 +78,20 @@ which are exactly what enforce mode would deny. Read the "connect" events with
 reason "not-allowlisted", add the names the agents need to loader.allowFqdns
 (or "proto,cidr,port" entries to loader.allow), then raise flags (7 enforces all).
 {{- end }}
-{{- if not .Values.loader.dns }}
+{{- if not (include "rogueguard.dns" .) }}
 
-loader.dns is unset: no DNS answer can be learned and, in enforce mode, DNS
-itself is denied. Set it to the kube-dns ClusterIP:
-  kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}'
+No cluster DNS Service was found (kube-system/kube-dns or coredns), so no DNS
+answer can be learned and, in enforce mode, DNS itself is denied. Set
+loader.dns to the ClusterIP of the resolver your agents use.
+{{- end }}
+{{- with lookup "v1" "Namespace" "" .Release.Namespace }}
+{{- $enforce := index (default dict .metadata.labels) "pod-security.kubernetes.io/enforce" }}
+{{- if and $enforce (ne $enforce "privileged") }}
+
+Namespace {{ .metadata.name }} enforces Pod Security "{{ $enforce }}", which rejects
+the sensor pod. Label it:
+  kubectl label ns {{ .metadata.name }} pod-security.kubernetes.io/enforce=privileged --overwrite
+{{- end }}
 {{- end }}
 {{- if not .Values.loader.allowFqdns }}
 

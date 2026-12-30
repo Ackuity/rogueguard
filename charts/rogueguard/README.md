@@ -16,16 +16,22 @@ a new generation attach-first, so a re-run never leaves a gap.
 ## Install
 
 ```bash
+# 1. Install, pointing at the agent's Deployment. Nothing is blocked yet (observe mode).
 helm install rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard \
-  --set image.repository=pull.ackuity.ai/c/readme/ackuity/rogueguard \
   -n ackuity-system --create-namespace \
-  --set loader.dns=$(kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}') \
-  --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
-kubectl -n ackuity-system logs -l app.kubernetes.io/name=rogueguard -f --prefix
+  --set 'discovery.deployments={<namespace>/<deployment>}'
+
+# 2. Watch what it would block, and which names the agent needs.
+kubectl -n ackuity-system logs -l app.kubernetes.io/component=events -f --prefix
+
+# 3. Enforce: every layer blocks, the agent reaches only these names.
+helm upgrade rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard -n ackuity-system \
+  --reuse-values --set discovery.flags=7 --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
 ```
 
-The install returns when every node's Job has finished; the Job logs show
-`confined <ns>/<pod>` per pod, and the reader pods then stream JSON events.
+The install returns when every node's Job has finished; the Job logs
+(`-l app.kubernetes.io/component=install`) show `confined <ns>/<pod>` per
+pod, and the reader pods then stream JSON events.
 Add `--set installMode=daemonset` for the resident sensor.
 
 The chart lists the nodes through the API at install and upgrade time
@@ -39,8 +45,9 @@ blocked. Pods can also be picked by workload: `--set
 'discovery.deployments={agents/finance-agent}'` (and `discovery.statefulSets`)
 confines the pods of that Deployment through its own pod selector, so
 restarts and rollouts stay covered; the driver reads the selector at each
-run (and every resync in daemonset mode). `loader.dns` names the resolver whose answers are learned; the names
-in `loader.allowFqdns` (exact, or `*.suffix` for subdomains) are the only
+run (and every resync in daemonset mode). The chart finds the cluster DNS
+Service at install time (`loader.dns` overrides it); the names in
+`loader.allowFqdns` (exact, or `*.suffix` for subdomains) are the only
 destinations the agents can reach by name once you enforce. A worked example
 is [`examples/values-openai.yaml`](../../examples/values-openai.yaml).
 
@@ -59,7 +66,7 @@ Chart `version` and `appVersion` are explained in [`RELEASING.md`](../../RELEASI
 | `image.tag` | `""` = chart `appVersion` | the loader `VERSION`; leave it empty so `helm upgrade --reuse-values` picks up the new chart's image. Set it only to pin one image |
 | `image.pullPolicy` | `IfNotPresent` | |
 | `imagePullSecrets` | `[]` | attached to the service account |
-| `namespace.create` | `true` | render the release namespace with the Pod Security `privileged` label; set `false` if it exists (label it yourself) |
+| `namespace.create` | `false` | render a Namespace object for the release namespace with the Pod Security `privileged` label, for `helm template` output applied with kubectl. `helm install` needs the namespace to exist (`--create-namespace`) and fails on an object for it; label the namespace yourself where a restrictive Pod Security default applies |
 | `namespace.podSecurityEnforce` | `privileged` | the sensor pod needs it |
 | `rbac.create` | `true` | ClusterRole (`get/list/watch` pods, `get` nodes) and binding |
 | `serviceAccount.create` / `.name` / `.annotations` | `true` / release name / `{}` | |
@@ -73,7 +80,7 @@ Chart `version` and `appVersion` are explained in [`RELEASING.md`](../../RELEASI
 | `discovery.flags` | `0` | per-container bits: 1 actions, 2 syscalls, 4 network; `7` enforces all |
 | `discovery.resync` | `""` | full reconcile period (Go duration) |
 | `loader.mode` | `block` | global ceiling: `block`, `observe`, `auto` |
-| `loader.dns` | `""` | kube-dns ClusterIP: the resolver whose answers are learned; required for names |
+| `loader.dns` | `""` = found at install | ClusterIP of the resolver whose answers are learned. Empty looks up `kube-system/kube-dns`, then `coredns`, at install and upgrade; set it for `helm template` and GitOps renderers, or when agents use another resolver |
 | `loader.allowFqdns` | `[]` | names the agents may resolve and reach: `api.example.com` or `*.example.com` |
 | `loader.fqdnMinTtl` | `""` (60) | shortest time a learned IP stays allowed, seconds |
 | `loader.allow` | `[]` | static `proto,cidr,port` entries for destinations not resolved by name |

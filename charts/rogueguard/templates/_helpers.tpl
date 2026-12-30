@@ -65,6 +65,22 @@ node whose labels match job.nodeSelector, looked up at install/upgrade time.
 {{- end -}}
 
 {{/*
+Resolver whose answers the sensor learns: loader.dns when set, otherwise the
+ClusterIP of the kube-system Service kube-dns (or coredns), looked up at
+install/upgrade time. `helm template` has no cluster to look up and returns
+an empty string, so no --dns is passed.
+*/}}
+{{- define "rogueguard.dns" -}}
+{{- if .Values.loader.dns -}}
+{{- .Values.loader.dns -}}
+{{- else -}}
+{{- $svc := lookup "v1" "Service" "kube-system" "kube-dns" -}}
+{{- if not $svc -}}{{- $svc = lookup "v1" "Service" "kube-system" "coredns" -}}{{- end -}}
+{{- if $svc -}}{{- $svc.spec.clusterIP -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Arguments of rogueguard-k8s (discovery.*), then `--` and the `rogueguard
 serve` options (loader.*). Shared by the DaemonSet and the install Jobs so
 both modes confine the same pods with the same policy.
@@ -96,7 +112,7 @@ both modes confine the same pods with the same policy.
 - "--"
 - --mode
 - {{ .Values.loader.mode }}
-{{- with .Values.loader.dns }}
+{{- with include "rogueguard.dns" . }}
 - --dns
 - {{ . }}
 {{- end }}

@@ -102,7 +102,7 @@ chart-lint:
 	$(HELM) lint $(CHART)
 	$(HELM) lint $(CHART) -f examples/values-openai.yaml
 	$(HELM) template rogueguard $(CHART) -n ackuity-system --set "job.nodes={node-a,node-b}" | $(KUBECONFORM) -strict -summary
-	$(HELM) template rogueguard $(CHART) -n ackuity-system --set installMode=daemonset | $(KUBECONFORM) -strict -summary
+	$(HELM) template rogueguard $(CHART) -n ackuity-system --set installMode=daemonset --set namespace.create=true | $(KUBECONFORM) -strict -summary
 	$(HELM) template rogueguard $(CHART) -n ackuity-system -f examples/values-openai.yaml --set "job.nodes={node-a}" --set loader.dns=10.0.0.10 | $(KUBECONFORM) -strict -summary
 	for f in deploy/kubernetes/daemonset.yaml; do $(KUBECONFORM) -strict -summary < $$f; done
 
