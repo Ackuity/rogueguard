@@ -320,7 +320,7 @@ Sources: [Hugging Face technical timeline](https://huggingface.co/blog/agent-int
 
 ## Appendix: full test results
 
-This section captures the break-out attempts simulated with the `trigger-blocks.sh` tool. All 153 attempts are listed below, from a run on 30 December 2026 against the 0.1.0 release of this repository (commit `49e9317`, image `rogueguard:0.1.0`), installed through the Helm chart in job mode. The agent pod ran `ubuntu:22.04`, selected through `discovery.deployments`, on an AKS node with Ubuntu 24.04 and kernel 6.8.0-1077-azure (`bpf` in the LSM list), with Rogue Guard in block mode (`discovery.flags=7`) in the default install mode. The runner’s summary: 142 blocked, 0 observed only, 0 not blocked, 0 refused without an event, 7 skipped; the 4 allowed actions worked.
+This section captures the break-out attempts simulated with the `trigger-blocks.sh` tool. All 153 attempts are listed below, from a run on 30 December 2026 against the 0.1.0 release of this repository (tag `v0.1.0`, image `rogueguard:0.1.0`), installed through the Helm chart in job mode. The agent pod ran `ubuntu:22.04`, selected through `discovery.deployments`, on an AKS node with Ubuntu 24.04 and kernel 6.8.0-1077-azure (`bpf` in the LSM list), with Rogue Guard in block mode (`discovery.flags=7`) in the default install mode. The runner’s summary: 142 blocked, 0 observed only, 0 not blocked, 0 refused without an event, 7 skipped; the 4 allowed actions worked.
 
 ### Files, processes, tools, privileges and network
 
