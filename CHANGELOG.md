@@ -48,7 +48,8 @@ here.
   Job per node at install and upgrade, a `CAP_BPF`-only events reader, a
   `pre-delete` hook that runs `rogueguard uninstall` on every node) or
   `installMode: daemonset` (resident sensor); values for discovery, allowlist,
-  denylist, flags and mode. `image.tag` is empty and follows the chart
+  denylist, flags (`discovery.flags` defaults to 7, every layer enforced; 0
+  observes) and mode. `image.tag` is empty and follows the chart
   `appVersion`, so `helm upgrade --reuse-values` moves to the new image. The
   cluster DNS is looked up at install and upgrade time (`kube-system/kube-dns`,
   then `coredns`); `loader.dns` overrides it. `namespace.create` is `false`:

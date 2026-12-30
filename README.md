@@ -90,17 +90,17 @@ resolve names through the cluster DNS Service, which the chart finds at
 install time.
 
 ```bash
-# 1. Install, pointing at the agent's Deployment. Nothing is blocked yet (observe mode).
+# 1. Install on the agent's Deployment with the names it may reach. Every layer blocks from this run.
 helm install rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard \
   -n ackuity-system --create-namespace \
-  --set 'discovery.deployments={<namespace>/<deployment>}'
+  --set 'discovery.deployments={<namespace>/<deployment>}' \
+  --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
 
-# 2. Watch what it would block, and which names the agent needs.
+# 2. Follow the decisions: one JSON line per refused or allowed action.
 kubectl -n ackuity-system logs -l app.kubernetes.io/component=events -f --prefix
 
-# 3. Enforce: every layer blocks, the agent reaches only these names.
-helm upgrade rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard -n ackuity-system \
-  --reuse-values --set discovery.flags=7 --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
+# 3. Prove it from inside one of its pods: every testable action reads BLOCKED.
+curl -fsSL https://pull.ackuity.ai/c/readme/trigger-blocks.sh | bash -s -- -n <namespace> <pod>
 ```
 
 What each part of the first command does (the chart README has [every value](charts/rogueguard/README.md#values)):
@@ -112,18 +112,23 @@ What each part of the first command does (the chart README has [every value](cha
 | `-n ackuity-system` | Namespace where the sensor itself runs. Not where the agents run: those are named by `discovery.deployments`. | current kubectl namespace |
 | `--create-namespace` | Creates that namespace if it is missing. On a cluster that enforces a restrictive Pod Security default, label it `pod-security.kubernetes.io/enforce=privileged`; the sensor pod needs it. | |
 | `--set 'discovery.deployments={<ns>/<name>,...}'` | Confine the pods of these Deployments, matched by each Deployment's own pod selector, so restarts and rollouts stay covered. `discovery.statefulSets` does the same for StatefulSets. | `[]` |
+| `--set 'loader.allowFqdns={a,b}'` | Names the agents may resolve and reach: exact (`api.openai.com`) or subdomains (`*.githubusercontent.com`). Every other destination is refused. | `[]`: nothing reachable by name |
 
-Step 2 shows every decision as JSON lines. In observe mode a `connect` event with
-reason `not-allowlisted` is a destination enforcement would deny: the names
-behind them are the allowlist you pass in step 3. Without `loader.allowFqdns`,
-nothing is reachable by name once enforced.
+Step 2 prints every decision as JSON lines: `"blocked":true` rows are
+refusals, and a `connect` row with reason `not-allowlisted` names a destination
+outside the allowlist. To profile a real agent before refusing anything, add
+`--set discovery.flags=0` to the first command: the same rows arrive with
+`"blocked":false`, and `helm upgrade … --reuse-values --set discovery.flags=7`
+enforces once the allowlist is complete. Step 3 runs
+[`deploy/trigger-blocks.sh`](deploy/trigger-blocks.sh), plain bash (read it
+before piping it); it needs `perl` in the agent image and is described in
+[Testing the confinement](#testing-the-confinement).
 
 Values you will most often add, each as another `--set`:
 
 | Value | Meaning | Default |
 |---|---|---|
-| `discovery.flags=7` | Per-pod enforcement bits: `1` action hooks (file, exec, personality), `2` syscall denylist, `4` network. `7` enforces all three. | `0`: observe, every layer logs what it would block |
-| `'loader.allowFqdns={a,b}'` | Names the agents may resolve and reach: exact (`api.openai.com`) or subdomains (`*.githubusercontent.com`). | `[]`: no destination reachable by name once enforced |
+| `discovery.flags=0` | Per-pod enforcement bits: `1` action hooks (file, exec, personality), `2` syscall denylist, `4` network. `0` observes: every layer logs what it would block. | `7`: enforce all three |
 | `discovery.labelSelector=<selector>` | Also confine pods carrying this label (in a Deployment, label the pod template). Set it to `""` to confine only the named workloads. | `rogueguard/confine=true` |
 | `discovery.namespace=<ns>` | Confine labelled pods in this namespace only. | `""`: every namespace |
 | `loader.dns=<ip>` | ClusterIP of the resolver whose answers the sensor learns. Set it when agents use another resolver (NodeLocal DNS) or when rendering without a cluster. | found at install: `kube-system/kube-dns`, then `coredns` |
@@ -143,7 +148,7 @@ programs in the kernel and exits: its log
 `confined <ns>/<pod>` per pod (every container under the pod is covered).
 Nothing privileged keeps running; a `CAP_BPF`-only reader pod per node prints
 the decisions as JSON lines (step 2).
-The chart defaults to observe mode (`discovery.flags=0`); the
+The chart enforces every layer by default (`discovery.flags=7`); the
 [chart README](charts/rogueguard/README.md) lists every value, and
 [`examples/values-openai.yaml`](examples/values-openai.yaml) is a worked
 allowlist for an agent that talks to OpenAI, GitHub and PyPI.
@@ -212,10 +217,9 @@ To test one of your own pods instead, label it
 (`kubectl -n <ns> label pod <pod> rogueguard/confine=true`) or name its
 workload with `discovery.deployments`, then run the same `helm upgrade`.
 
-**2. Enforce, then run the test runner.** The chart installs in observe mode
-(`discovery.flags=0`), which is right for a real agent you are still profiling
-(see [Rollout](#modes-and-per-container-flags)); for this disposable pod go
-straight to enforcement:
+**2. Run the test runner.** The chart enforces every layer by default. If you
+installed with `discovery.flags=0` to profile a real agent (see
+[Rollout](#modes-and-per-container-flags)), raise it first:
 
 ```bash
 helm upgrade rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard -n ackuity-system --reuse-values --set discovery.flags=7
@@ -333,7 +337,7 @@ write, so one container can move from observe to enforce with no reload and no
 gap. Without BPF-LSM on the node the action hooks observe only (the loader says
 so in its banner); the other two layers do not depend on it.
 
-**Rollout**: run every workload with flags `0` first, read the
+**Rollout** on a real agent: install with `--set discovery.flags=0` first, read the
 `"blocked":false` events, add `loader.allowFqdns` entries for every
 `not-allowlisted` destination the agent legitimately needs (and `loader.allow`
 for the few without a DNS name, such as a database), then raise the flags.

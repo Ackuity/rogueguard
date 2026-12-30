@@ -13,9 +13,7 @@ discovery:
   labelSelector: rogueguard/confine=true
   # namespace: agents          # only this namespace; empty: every namespace
   # deployments: [agents/finance-agent]   # pods of these workloads too (statefulSets: [...])
-  # 0 observes: watch for "connect" events with reason "not-allowlisted" and
-  # extend the list before setting 7.
-  flags: 0
+  # flags: 0                 # observe first: log what would be blocked, refuse nothing
 
 loader:
   mode: block

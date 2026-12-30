@@ -4,7 +4,7 @@
 # JSON lines on the pod's stdout. Pins outlive the pod: deleting the
 # DaemonSet does not remove enforcement (run `rogueguard uninstall`).
 #
-# --flags 0 observes; set 7 to enforce every layer. Pass the cluster DNS IP
+# --flags 7 enforces every layer; 0 observes. Pass the cluster DNS IP
 # as --dns (the resolver whose answers are learned) and the domains the
 # agents may reach as --allow-fqdn; without them nothing resolves by name.
 apiVersion: v1
@@ -82,7 +82,7 @@ spec:
             # - --namespace=agents
             # - --deployments=agents/finance-agent
             # - --statefulsets=agents/ledger
-            - --flags=0
+            - --flags=7
             - --
             - --mode
             - block

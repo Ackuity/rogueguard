@@ -58,7 +58,7 @@ Create a test agent, install the sensor on it, then run this again:
   kubectl create ns demo
   kubectl -n demo run agent --image=ubuntu:22.04 --restart=Never -- sleep infinity
   helm install rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard -n ackuity-system --create-namespace \
-    --set discovery.labelSelector=run=agent --set discovery.flags=7
+    --set discovery.labelSelector=run=agent
 (or the AKS example: AGENT_NAMESPACE=demo AGENT_SELECTOR=run=agent SENSOR_MODE=block bash examples/aks-one-shot/deploy-aks.sh)
 EOF
   exit 2

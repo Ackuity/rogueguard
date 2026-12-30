@@ -16,22 +16,27 @@ a new generation attach-first, so a re-run never leaves a gap.
 ## Install
 
 ```bash
-# 1. Install, pointing at the agent's Deployment. Nothing is blocked yet (observe mode).
+# 1. Install on the agent's Deployment with the names it may reach. Every layer blocks from this run.
 helm install rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard \
   -n ackuity-system --create-namespace \
-  --set 'discovery.deployments={<namespace>/<deployment>}'
+  --set 'discovery.deployments={<namespace>/<deployment>}' \
+  --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
 
-# 2. Watch what it would block, and which names the agent needs.
+# 2. Follow the decisions: one JSON line per refused or allowed action.
 kubectl -n ackuity-system logs -l app.kubernetes.io/component=events -f --prefix
 
-# 3. Enforce: every layer blocks, the agent reaches only these names.
-helm upgrade rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard -n ackuity-system \
-  --reuse-values --set discovery.flags=7 --set 'loader.allowFqdns={api.openai.com,*.githubusercontent.com}'
+# 3. Prove it from inside one of its pods: every testable action reads BLOCKED.
+curl -fsSL https://pull.ackuity.ai/c/readme/trigger-blocks.sh | bash -s -- -n <namespace> <pod>
 ```
 
 The install returns when every node's Job has finished; the Job logs
 (`-l app.kubernetes.io/component=install`) show `confined <ns>/<pod>` per
-pod, and the reader pods then stream JSON events.
+pod, and the reader pods then stream JSON events. To profile a real agent
+before refusing anything, add `--set discovery.flags=0`: every layer logs what
+it would block and nothing is refused; `helm upgrade … --reuse-values --set
+discovery.flags=7` enforces once the allowlist is complete. Step 3 runs
+[`deploy/trigger-blocks.sh`](../../deploy/trigger-blocks.sh), plain bash
+(read it first); it needs `perl` in the agent image.
 Add `--set installMode=daemonset` for the resident sensor.
 
 The chart lists the nodes through the API at install and upgrade time
@@ -39,9 +44,9 @@ The chart lists the nodes through the API at install and upgrade time
 installers that may not list nodes render no Job unless the nodes are named:
 `--set 'job.nodes={node-1,node-2}'`.
 
-The defaults confine pods labelled `rogueguard/confine=true` in observe mode
-(`discovery.flags=0`): every layer logs what it would deny and nothing is
-blocked. Pods can also be picked by workload: `--set
+The defaults enforce every layer (`discovery.flags=7`) on pods labelled
+`rogueguard/confine=true`; `discovery.flags=0` observes: every layer logs what
+it would deny and nothing is blocked. Pods can also be picked by workload: `--set
 'discovery.deployments={agents/finance-agent}'` (and `discovery.statefulSets`)
 confines the pods of that Deployment through its own pod selector, so
 restarts and rollouts stay covered; the driver reads the selector at each
@@ -77,7 +82,7 @@ Chart `version` and `appVersion` are explained in [`RELEASING.md`](../../RELEASI
 | `discovery.agentLabelKey` | `""` | pod label naming the agent in events |
 | `discovery.skipContainers` | `[]` | container names never confined (a log shipper, a proxy) |
 | `discovery.requireContainer` | `""` | skip selected pods lacking this container; empty confines all |
-| `discovery.flags` | `0` | per-container bits: 1 actions, 2 syscalls, 4 network; `7` enforces all |
+| `discovery.flags` | `7` | per-container bits: 1 actions, 2 syscalls, 4 network; `7` enforces all, `0` observes |
 | `discovery.resync` | `""` | full reconcile period (Go duration) |
 | `loader.mode` | `block` | global ceiling: `block`, `observe`, `auto` |
 | `loader.dns` | `""` = found at install | ClusterIP of the resolver whose answers are learned. Empty looks up `kube-system/kube-dns`, then `coredns`, at install and upgrade; set it for `helm template` and GitOps renderers, or when agents use another resolver |

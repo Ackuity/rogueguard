@@ -67,8 +67,9 @@ discovery:
   # Skip (and log) selected pods that lack this container. Empty: no rule.
   requireContainer: ""
   # Per-container enforcement bits: 1 action hooks, 2 syscall denylist,
-  # 4 network policy. 0 observes everything (start here); 7 enforces all.
-  flags: 0
+  # 4 network policy. 7 enforces every layer (default); 0 observes: each
+  # layer logs what it would block and refuses nothing.
+  flags: 7
   # Full reconcile period, Go duration. Empty keeps the driver default.
   resync: ""
 
