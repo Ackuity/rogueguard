@@ -412,7 +412,9 @@ are not recorded. To pull directly, use
 `oci://ghcr.io/ackuity/charts/rogueguard` and
 `--set image.repository=ghcr.io/ackuity/rogueguard`, or drop the `c/…`
 segment; the artifacts and their signatures are the same (see
-[`SECURITY.md`](SECURITY.md)).
+[`SECURITY.md`](SECURITY.md)). Ackuity uses the records of requests to
+`pull.ackuity.ai`, including their time and network address, to measure
+adoption.
 
 ## Talk to us
 
