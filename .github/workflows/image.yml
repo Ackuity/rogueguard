@@ -1,0 +1,88 @@
+# Build the container image, run scripts/smoke.sh on the runner kernel and,
+# when asked, push it to GHCR with SBOM and provenance attestations and a
+# cosign keyless signature. Called by ci.yml (push only from main) and
+# release.yml (version tags); never triggered on its own.
+name: image
+
+on:
+  workflow_call:
+    inputs:
+      push:
+        description: Push the image to GHCR after the smoke test
+        required: true
+        type: boolean
+      tags:
+        description: Comma-separated image tags to push, without the repository (e.g. "main" or "0.1.0,v0.1.0"); sha-<12> is always added
+        required: false
+        type: string
+        default: ""
+    outputs:
+      digest:
+        description: Digest of the pushed image (empty when not pushed)
+        value: ${{ jobs.image.outputs.digest }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/ackuity/rogueguard
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign keyless signing
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build (compiles the BPF object against the runner's BTF)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          load: true
+          tags: ${{ env.IMAGE }}:ci
+      - name: Smoke test and load test on the runner kernel
+        run: scripts/smoke.sh "${IMAGE}:ci"
+      - name: Log in to GHCR
+        if: inputs.push
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tags
+        if: inputs.push
+        id: tags
+        env:
+          NAMED: ${{ inputs.tags }}
+        run: |
+          refs="${IMAGE}:sha-$(git rev-parse --short=12 HEAD)"
+          IFS=, read -ra named <<< "$NAMED"
+          for t in "${named[@]}"; do [[ -n "$t" ]] && refs="${refs},${IMAGE}:${t}"; done
+          echo "refs=$refs" >> "$GITHUB_OUTPUT"
+          echo "$refs"
+      - name: Push (with SBOM and provenance attestations)
+        if: inputs.push
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          tags: ${{ steps.tags.outputs.refs }}
+          provenance: mode=max
+          sbom: true
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+      - name: Install cosign
+        if: inputs.push
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign the image (keyless, Sigstore)
+        if: inputs.push
+        run: cosign sign --yes "${IMAGE}@${{ steps.push.outputs.digest }}"

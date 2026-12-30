@@ -1,0 +1,36 @@
+# Optional events reader: prints decisions from the pinned ring buffer to its
+# log. Low privilege: only CAP_BPF, read-only root filesystem, and it sees only
+# /sys/fs/bpf/rogueguard/events, never the policy maps. Enforcement does not
+# depend on it. Runs only on nodes labelled ackuity.io/rogueguard=installed.
+# TEMPLATE: deploy/deploy-aks.sh fills in the image.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: rogueguard-events
+  namespace: ackuity-system
+  labels: { app: rogueguard-events }
+spec:
+  selector: { matchLabels: { app: rogueguard-events } }
+  template:
+    metadata: { labels: { app: rogueguard-events } }
+    spec:
+      serviceAccountName: rogueguard
+      automountServiceAccountToken: false
+      nodeSelector: { kubernetes.io/os: linux, ackuity.io/rogueguard: installed }
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: events
+          image: IMAGE_PLACEHOLDER
+          args: ["events", "--pin-root", "/run/rogueguard"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"], add: ["BPF"] }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: events, mountPath: /run/rogueguard/events, readOnly: true }
+      volumes:
+        - { name: events, hostPath: { path: /sys/fs/bpf/rogueguard/events, type: Directory } }

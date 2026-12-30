@@ -1,0 +1,15 @@
+# build outputs
+build/
+/rogueguard
+*.o
+*.skel.h
+vmlinux.h
+*.tar.gz
+# editors
+.idea/
+.vscode/
+*.swp
+# make / release artefacts
+dist/
+kubeconform
+load-test.log

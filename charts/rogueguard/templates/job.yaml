@@ -1,0 +1,65 @@
+{{- if eq (include "rogueguard.installMode" .) "job" }}
+{{- $root := . }}
+{{- range $node := (include "rogueguard.nodes" . | fromJsonArray) }}
+---
+# One short Job per node, run after every install and upgrade: confines the
+# node's labelled pods, pins the programs and exits. Enforcement stays in the
+# kernel; nothing privileged keeps running.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-install-%s" (include "rogueguard.fullname" $root) $node | trunc 63 | trimSuffix "-" }}
+  namespace: {{ $root.Release.Namespace }}
+  labels:
+    {{- include "rogueguard.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: install
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: {{ $root.Values.job.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "rogueguard.selectorLabels" $root | nindent 8 }}
+        app.kubernetes.io/component: install
+        {{- with $root.Values.job.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with $root.Values.job.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "rogueguard.serviceAccountName" $root }}
+      automountServiceAccountToken: true
+      restartPolicy: Never
+      hostPID: false
+      nodeName: {{ $node }}
+      {{- with $root.Values.job.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: install
+          image: "{{ $root.Values.image.repository }}:{{ $root.Values.image.tag | default $root.Chart.AppVersion }}"
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          command: ["/usr/local/bin/rogueguard-k8s"]
+          args:
+            - --once
+            {{- include "rogueguard.args" $root | nindent 12 }}
+          env:
+            - name: NODE_NAME
+              value: {{ $node }}
+          securityContext:
+            {{- include "rogueguard.loaderSecurityContext" $root | nindent 12 }}
+          resources:
+            {{- toYaml $root.Values.job.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "rogueguard.loaderVolumeMounts" $root | nindent 12 }}
+      volumes:
+        {{- include "rogueguard.loaderVolumes" $root | nindent 8 }}
+{{- end }}
+{{- end }}

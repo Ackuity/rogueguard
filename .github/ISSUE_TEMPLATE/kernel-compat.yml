@@ -1,0 +1,40 @@
+name: Kernel or distribution compatibility report
+description: The programs failed to load or attach, or a hook was skipped, on a kernel we have not listed
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks. Compatibility reports, including successful ones on kernels not yet in `docs/COMPATIBILITY.md`, are welcome.
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Outcome
+      options:
+        - Loaded and attached, everything enforced
+        - Loaded, action hooks observe-only (no BPF-LSM)
+        - Loaded, some syscall hooks skipped
+        - Failed to load or attach
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Node environment
+      value: |
+        uname -r:
+        cat /sys/kernel/security/lsm:
+        ls /sys/kernel/btf/vmlinux:
+        cat /etc/os-release (NAME, VERSION):
+        cloud / distribution (AKS, EKS, GKE, bare metal, ...):
+        container runtime and cgroup driver:
+    validations:
+      required: true
+  - type: textarea
+    id: banner
+    attributes:
+      label: Startup banner and any libbpf errors
+      description: The first lines the loader prints (`BPF-LSM: ...`, `syscall denylist: ...`) and the full error if it failed.
+      render: text
+    validations:
+      required: true

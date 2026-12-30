@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # client-go, api and apimachinery only build at the same minor.
+      kubernetes:
+        patterns: ["k8s.io/*"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # The build and runtime stages are pinned to an Ubuntu LTS on purpose
+      # (libbpf and bpftool versions); interim releases such as 24.10 are
+      # never wanted, and a move to the next LTS is made deliberately.
+      - dependency-name: ubuntu
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+  - package-ecosystem: helm
+    directory: /charts/rogueguard
+    schedule:
+      interval: weekly

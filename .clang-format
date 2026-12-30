@@ -1,0 +1,18 @@
+# Linux kernel style, as used by src/rogueguard.bpf.c and src/rogueguard.c.
+# `make fmt` applies it; `make lint` checks it.
+BasedOnStyle: LLVM
+IndentWidth: 8
+UseTab: Always
+TabWidth: 8
+ContinuationIndentWidth: 8
+BreakBeforeBraces: Linux
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AlignConsecutiveMacros: Consecutive
+AlignTrailingComments: true
+ColumnLimit: 100
+IndentCaseLabels: false
+SortIncludes: Never
+SpaceBeforeParens: ControlStatements
+PointerAlignment: Right

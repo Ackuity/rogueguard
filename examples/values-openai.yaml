@@ -1,0 +1,34 @@
+# Helm values for agents that talk to OpenAI and fetch packages from GitHub
+# and PyPI. Only names the cluster resolver answered for become reachable, so
+# a hard-coded IP, DNS-over-HTTPS or a renamed endpoint stays blocked.
+# Wildcards cover subdomains only: "*.githubusercontent.com" matches
+# raw.githubusercontent.com, not githubusercontent.com itself.
+#
+#   helm install rogueguard oci://pull.ackuity.ai/c/readme/ackuity/charts/rogueguard \
+#     --set image.repository=pull.ackuity.ai/c/readme/ackuity/rogueguard \
+#     -n ackuity-system --create-namespace -f examples/values-openai.yaml \
+#     --set loader.dns=$(kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}')
+#
+# installMode is left at its default (job: a short Job per node confines the
+# labelled pods and exits); add `installMode: daemonset` for a resident sensor.
+discovery:
+  labelSelector: rogueguard/confine=true
+  # namespace: agents          # only this namespace; empty: every namespace
+  # deployments: [agents/finance-agent]   # pods of these workloads too (statefulSets: [...])
+  # 0 observes: watch for "connect" events with reason "not-allowlisted" and
+  # extend the list before setting 7.
+  flags: 0
+
+loader:
+  mode: block
+  # dns: 10.0.0.10
+  allowFqdns:
+    - api.openai.com
+    - "*.githubusercontent.com"
+    - github.com
+    - api.github.com
+    - pypi.org
+    - files.pythonhosted.org
+  # In-cluster services are addressed by ClusterIP; allow them statically.
+  allow:
+    - tcp,10.0.0.0/16,5432

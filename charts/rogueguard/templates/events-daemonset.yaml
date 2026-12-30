@@ -1,0 +1,65 @@
+{{- if and (eq (include "rogueguard.installMode" .) "job") .Values.events.enabled }}
+# Low-privilege events reader for job mode: follows the pinned ring buffer and
+# prints every decision as JSON lines. CAP_BPF only, read-only root filesystem,
+# no API token; it sees the events pin and nothing else. Enforcement does not
+# depend on it. On a node without pins (install Job failed) the pod waits in
+# ContainerCreating until the pin directory exists.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "rogueguard.fullname" . }}-events
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rogueguard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: events
+spec:
+  selector:
+    matchLabels:
+      {{- include "rogueguard.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: events
+  template:
+    metadata:
+      labels:
+        {{- include "rogueguard.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: events
+        {{- with .Values.events.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.events.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "rogueguard.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.job.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.job.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: events
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["events", "--json", "--pin-root", "/run/rogueguard"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              add: ["BPF"]
+          resources:
+            {{- toYaml .Values.events.resources | nindent 12 }}
+          volumeMounts:
+            - name: events
+              mountPath: /run/rogueguard/events
+              readOnly: true
+      volumes:
+        - name: events
+          hostPath:
+            path: {{ .Values.hostPaths.bpffs }}/rogueguard/events
+            type: Directory
+{{- end }}

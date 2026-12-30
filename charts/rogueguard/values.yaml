@@ -1,0 +1,177 @@
+# Default values for rogueguard. discovery.* and loader.* map to the flags of
+# rogueguard-k8s (before `--`) and of `rogueguard serve` (after `--`); see
+# deploy/DEPLOY.md for what each does. With installMode daemonset the chart
+# renders the same objects as deploy/kubernetes/daemonset.yaml (AGENTS.md).
+
+# How the sensor is installed. Same programs, pins and policy either way.
+#   job        (default) one short Job per node at install and upgrade: it
+#              confines the node's labelled pods, pins the programs and exits;
+#              nothing privileged stays resident. Pods created afterwards are
+#              confined on the next `helm upgrade`, and a policy change is a
+#              `helm upgrade`. events.enabled adds a low-privilege reader that
+#              prints every decision.
+#   daemonset  one resident pod per node watches the pods and confines each
+#              as it appears, applies policy changes live and prints events
+#              with pod names.
+# A pod is confined at its pod cgroup, so a container that restarts inside it
+# stays confined in either mode.
+installMode: job
+
+image:
+  repository: pull.ackuity.ai/ackuity/rogueguard
+  # Empty: the chart appVersion, which is the loader VERSION. Leave it empty so
+  # that `helm upgrade --reuse-values` moves to the new chart's image; a value
+  # here pins one image across chart upgrades.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+namespace:
+  # Render a Namespace with the Pod Security "privileged" label. Set false when
+  # the namespace already exists (then label it yourself, or the sensor pod is
+  # rejected). Install with `-n <ns>`; the chart uses the release namespace.
+  create: true
+  podSecurityEnforce: privileged
+
+rbac:
+  # ClusterRole + binding: get/list/watch pods, get nodes.
+  create: true
+
+serviceAccount:
+  create: true
+  # Defaults to the release name.
+  name: ""
+  annotations: {}
+
+# What to confine: rogueguard-k8s flags.
+discovery:
+  # Pods to confine: label your agent pods with this.
+  labelSelector: rogueguard/confine=true
+  # Only pods in this namespace. Empty: labelled pods in every namespace.
+  namespace: ""
+  # Deployments and StatefulSets whose pods to confine, as <namespace>/<name>
+  # (or <name> when namespace is set). Their pod selectors are read from the
+  # API, so a replaced pod keeps matching whatever its name. Set
+  # labelSelector to "" to confine only these.
+  deployments: []
+  statefulSets: []
+  # Pod label whose value names the agent in events (agentLabel field).
+  agentLabelKey: ""
+  # Containers never confined, by name, e.g. a log shipper that must keep its
+  # own egress. Empty confines every container of a selected pod.
+  skipContainers: []
+  # Skip (and log) selected pods that lack this container. Empty: no rule.
+  requireContainer: ""
+  # Per-container enforcement bits: 1 action hooks, 2 syscall denylist,
+  # 4 network policy. 0 observes everything (start here); 7 enforces all.
+  flags: 0
+  # Full reconcile period, Go duration. Empty keeps the driver default.
+  resync: ""
+
+# How the programs load: `rogueguard serve` options, passed after `--`.
+loader:
+  # Global ceiling: block | observe | auto. A layer blocks only when its flag
+  # and the ceiling are on.
+  mode: block
+  # Cluster DNS service IP: the resolver whose answers are learned and the only
+  # one the agents may query. Required for any name to be reachable:
+  #   kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}'
+  dns: ""
+  # Domains the agents may resolve and reach: exact names or "*.suffix"
+  # wildcards (subdomains only). Every IP the resolver returns for them is
+  # allowed for the record's TTL. Empty: only `allow` entries are reachable.
+  allowFqdns: []
+  # Shortest time a learned IP stays allowed, seconds (loader default 60).
+  fqdnMinTtl: ""
+  # Static entries "proto,cidr,port" (port 0 = any) for destinations that are
+  # not resolved by name, e.g. "tcp,10.0.0.0/16,5432".
+  allow: []
+  # Extra tool names for the exec denylist.
+  deny: []
+  # Anything else to pass to `rogueguard serve`.
+  extraArgs: []
+
+# Job mode (installMode: job).
+job:
+  # Nodes to install on. Empty: every node whose labels match nodeSelector,
+  # looked up at install/upgrade time (the installer must be allowed to list
+  # nodes). `helm template` and GitOps renderers cannot look up and render no
+  # Job unless the list is given here.
+  nodes: []
+  nodeSelector:
+    kubernetes.io/os: linux
+    kubernetes.io/arch: amd64
+  tolerations:
+    - operator: Exists
+  # How long finished Jobs and their logs are kept.
+  ttlSecondsAfterFinished: 86400
+  # Run `rogueguard uninstall` on every node when the release is deleted, so
+  # `helm uninstall` removes the enforcement and not only the objects.
+  uninstallOnDelete: true
+  podAnnotations: {}
+  podLabels: {}
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# Job mode only: a reader per node follows the pinned ring buffer and prints
+# every decision as JSON lines. CAP_BPF only, read-only, no API token; it sees
+# the events pin and nothing else. In daemonset mode the sensor pod streams
+# events itself. Events carry cgroup ids (the container's, and the pod's as
+# root), not the pod name.
+events:
+  enabled: true
+  podAnnotations: {}
+  podLabels: {}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
+
+# DaemonSet mode (installMode: daemonset).
+daemonset:
+  priorityClassName: system-node-critical
+  nodeSelector:
+    kubernetes.io/os: linux
+    kubernetes.io/arch: amd64
+  tolerations:
+    - operator: Exists
+  affinity: {}
+  updateStrategy:
+    type: RollingUpdate
+  terminationGracePeriodSeconds: 10
+  podAnnotations: {}
+  podLabels: {}
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+securityContext:
+  # The default containerd AppArmor profile denies /sys/kernel/security/**,
+  # which hides the LSM list from the loader (it would report BPF-LSM: NOT
+  # active and never block the action hooks).
+  appArmorUnconfined: true
+  # NET_ADMIN is required by the kernel to attach cgroup_skb programs.
+  capabilities:
+    - BPF
+    - PERFMON
+    - SYS_ADMIN
+    - SYS_RESOURCE
+    - NET_ADMIN
+
+# Host paths the sensor needs. bpffs must be the host's BPF filesystem: the
+# pins live there and outlive the pod.
+hostPaths:
+  sys: /sys
+  bpffs: /sys/fs/bpf
+  debugfs: /sys/kernel/debug
+  btf: /sys/kernel/btf

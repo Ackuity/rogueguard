@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Ackuity/rogueguard/docs/event.schema.json",
+  "title": "Rogue Guard event",
+  "description": "One decision record as printed by `rogueguard serve`, `rogueguard events --json` and (with the optional pod fields) `rogueguard-k8s`.",
+  "type": "object",
+  "required": ["type", "tsNs", "pid", "tgid", "cgid", "root", "action", "blocked", "arg", "abi", "reason", "proto", "family", "daddr", "dport", "comm", "name"],
+  "properties": {
+    "type": { "const": "event" },
+    "tsNs": { "type": "integer", "description": "Wall-clock time in nanoseconds when the record was read." },
+    "pid": { "type": "integer", "minimum": 0, "description": "Thread id of the caller; 0 for packet-level events (egress, dns)." },
+    "tgid": { "type": "integer", "minimum": 0, "description": "Thread-group (process) id of the caller; 0 for packet-level events (egress, dns)." },
+    "cgid": { "type": "integer", "minimum": 0, "description": "Cgroup id (inode number) of the caller's own cgroup, normally the container's." },
+    "root": { "type": "integer", "minimum": 0, "description": "Cgroup id of the registered cgroup that cgid descends from (normally the pod's); equal to cgid when the caller runs in the registered cgroup itself." },
+    "action": { "type": "string", "enum": ["file", "kill", "exec", "connect", "syscall", "egress", "cap", "dns"] },
+    "blocked": { "type": "boolean", "description": "true when denied or dropped; false when observed only." },
+    "arg": { "type": "integer", "minimum": 0, "description": "Syscall number, signal number, capability number, network reason code or domain rule index (dns), by action. For syscall it is the number in the table named by abi: i386 numbering when abi is ia32 (personality is 136 there, 135 on x86_64); the x32 marker bit is already removed." },
+    "abi": { "type": "string", "enum": ["x64", "ia32", "x32"], "description": "Syscall entry the caller used (x64, ia32 = int 0x80 / 32-bit sysenter, x32 = the x32 ABI); x64 on every non-syscall event." },
+    "reason": { "type": "string", "description": "Network reason, syscall name, denylisted basename, capability name, 'token', signal number or 'learn' (dns), by action." },
+    "proto": { "type": "string", "enum": ["", "tcp", "udp"] },
+    "family": { "type": "integer", "enum": [0, 4, 6] },
+    "daddr": { "type": "string", "description": "Destination address for network events, the learned IP for dns, else empty." },
+    "dport": { "type": "integer", "minimum": 0, "maximum": 65535 },
+    "comm": { "type": "string", "maxLength": 15 },
+    "name": { "type": "string", "maxLength": 15 },
+    "namespace": { "type": "string", "description": "Added by rogueguard-k8s: the pod registered as root." },
+    "pod": { "type": "string", "description": "Added by rogueguard-k8s." },
+    "agentLabel": { "type": "string", "description": "Added by rogueguard-k8s: the value of the pod's agent label (default key rogueguard/agent)." }
+  },
+  "additionalProperties": true
+}
